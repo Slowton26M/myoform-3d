@@ -143,9 +143,10 @@ export class EcorcheHumanModel {
     this.hoveredSubId = null;
     this.clockTime = 0;
 
-    const { map, bumpMap } = createMuscleFiberTextures();
+    const { map, bumpMap, roughnessMap } = createMuscleFiberTextures();
     this.fiberMap = map;
     this.fiberBump = bumpMap;
+    this.fiberRoughness = roughnessMap;
 
     this.boneMat = new THREE.MeshStandardMaterial({
       color: '#E6DDD0',
@@ -264,12 +265,39 @@ export class EcorcheHumanModel {
     lineaAlba.position.set(0, 0.11, 0.096);
     lumbar.add(lineaAlba);
 
-    const thoracoFascia = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.036, 0.16, 4), this.fasciaMat);
-    thoracoFascia.scale.set(1.1, 1, 0.25);
-    thoracoFascia.position.set(0, 0.06, -0.078);
-    lumbar.add(thoracoFascia);
+    // Thoracolumbar Fascia Diamond + Vertebral Spinous Process Ridge (matching medical écorché!)
+    const thoracoUpper = new THREE.Mesh(new THREE.ConeGeometry(0.088, 0.19, 4), this.fasciaMat);
+    thoracoUpper.scale.set(1.18, 1, 0.22);
+    thoracoUpper.rotation.y = Math.PI / 4;
+    thoracoUpper.position.set(0, 0.10, -0.090);
+    lumbar.add(thoracoUpper);
+
+    const thoracoLower = new THREE.Mesh(new THREE.ConeGeometry(0.088, 0.16, 4), this.fasciaMat);
+    thoracoLower.scale.set(1.18, 1, 0.22);
+    thoracoLower.rotation.y = Math.PI / 4;
+    thoracoLower.rotation.x = Math.PI;
+    thoracoLower.position.set(0, -0.04, -0.090);
+    lumbar.add(thoracoLower);
+
+    // Rectus Sheath Six-Pack Tendinous Intersections (horizontal white fascia bands on anterior core)
+    [0.04, 0.11, 0.18].forEach((ay) => {
+      const band = new THREE.Mesh(new THREE.BoxGeometry(0.115, 0.012, 0.016), this.fasciaMat);
+      band.position.set(0, ay, 0.108);
+      lumbar.add(band);
+    });
 
     const thoracic = this._makeJoint('thoracic', lumbar, 0, 0.19, 0);
+
+    // Vertebral Spinous Process Ridge & Nuchal Ligament (white spine line down the back)
+    const spineCord = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.013, 0.34, 10), this.fasciaMat);
+    spineCord.position.set(0, 0.15, -0.112);
+    thoracic.add(spineCord);
+    for (let v = 0; v < 9; v++) {
+      const knob = new THREE.Mesh(new THREE.SphereGeometry(0.013, 8, 8), this.cartilageMat);
+      knob.scale.set(0.85, 1.15, 0.9);
+      knob.position.set(0, 0.01 + v * 0.038, -0.118);
+      thoracic.add(knob);
+    }
 
     // Anatomical Ribcage & Deep Intercostal Layer
     const ribCage = new THREE.Mesh(new THREE.SphereGeometry(0.158, 24, 20), this.deepMyoMat);
@@ -297,28 +325,37 @@ export class EcorcheHumanModel {
     sternum.rotation.x = -0.08;
     thoracic.add(sternum);
 
-    // Neck & Écorché Head
+    // Neck & Detailed Écorché Head (Galea aponeurotica, Frontalis, Masseter, Nuchal ridge)
     const neck = this._makeJoint('neck', thoracic, 0, 0.31, -0.005);
-    const neckCyl = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.062, 0.11, 16), this.fasciaMat);
+    const neckCyl = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.062, 0.11, 16), this.deepMyoMat);
     neckCyl.position.set(0, 0.05, 0);
     neck.add(neckCyl);
 
+    const nuchalLigament = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.11, 0.016), this.fasciaMat);
+    nuchalLigament.position.set(0, 0.05, -0.055);
+    neck.add(nuchalLigament);
+
     const head = this._makeJoint('head', neck, 0, 0.105, 0.005);
-    // Cranium
-    const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.104, 24, 22), this.boneMat);
+    // Cranium with striated temporalis/occipitalis tone + white galea aponeurotica crown
+    const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.104, 24, 22), this.deepMyoMat);
     cranium.scale.set(0.88, 1.08, 1.02);
     cranium.position.set(0, 0.085, -0.008);
     cranium.castShadow = true;
     head.add(cranium);
 
-    // Jaw / Facial block so anterior face direction is unmistakable
-    const jaw = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.048, 0.095, 14), this.boneMat);
+    const galeaCap = new THREE.Mesh(new THREE.SphereGeometry(0.096, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.42), this.fasciaMat);
+    galeaCap.scale.set(0.89, 1.06, 1.03);
+    galeaCap.position.set(0, 0.090, -0.008);
+    head.add(galeaCap);
+
+    // Jaw / Masseter Facial Block
+    const jaw = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.048, 0.095, 14), this.deepMyoMat);
     jaw.scale.set(0.95, 1, 0.95);
     jaw.position.set(0, 0.032, 0.028);
     head.add(jaw);
 
-    // Brow ridge & nose bridge (subtle sculptural landmarks)
-    const brow = new THREE.Mesh(new THREE.BoxGeometry(0.105, 0.020, 0.032), this.cartilageMat);
+    // Brow ridge, nose bridge & subtle ears
+    const brow = new THREE.Mesh(new THREE.BoxGeometry(0.105, 0.020, 0.032), this.fasciaMat);
     brow.position.set(0, 0.095, 0.082);
     head.add(brow);
 
@@ -326,6 +363,13 @@ export class EcorcheHumanModel {
     nose.rotation.x = Math.PI * 0.42;
     nose.position.set(0, 0.068, 0.103);
     head.add(nose);
+
+    [-1, 1].forEach((es) => {
+      const ear = new THREE.Mesh(new THREE.SphereGeometry(0.018, 10, 10), this.cartilageMat);
+      ear.scale.set(0.45, 1.25, 0.75);
+      ear.position.set(es * 0.092, 0.072, -0.006);
+      head.add(ear);
+    });
 
     // Build Left (-1 -> +X is left in anatomical view? Let's use standard: Left side of human = +X, Right side = -X when facing +Z!)
     // Facing +Z: Human's Left side is +X, Human's Right side is -X.
@@ -342,13 +386,18 @@ export class EcorcheHumanModel {
       clavBone.position.set(s * 0.088, 0.008, 0.045);
       clavicle.add(clavBone);
 
-      // Sculpted rounded Scapular Spine on posterior ribcage — moves with clavicle!
+      // Sculpted rounded Scapular Spine & Acromion Tendon Ridge on posterior ribcage
       const scapulaPlate = new THREE.Mesh(new THREE.SphereGeometry(0.056, 14, 12), this.boneMat);
       scapulaPlate.scale.set(0.88, 1.18, 0.22);
       scapulaPlate.position.set(s * 0.095, -0.058, -0.102);
       scapulaPlate.rotation.z = s * 0.15;
       scapulaPlate.rotation.y = s * 0.18;
       clavicle.add(scapulaPlate);
+
+      const scapSpineRidge = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.012, 0.125, 8), this.fasciaMat);
+      scapSpineRidge.rotation.z = -s * (Math.PI / 2 - 0.24);
+      scapSpineRidge.position.set(s * 0.11, -0.018, -0.105);
+      clavicle.add(scapSpineRidge);
 
       // Shoulder (Glenohumeral) joint
       const shoulder = this._makeJoint(`shoulder${side}`, clavicle, s * 0.185, -0.005, -0.01);
@@ -372,11 +421,19 @@ export class EcorcheHumanModel {
       ulna.castShadow = true;
       elbow.add(ulna);
 
-      // Wrist & Hand
+      // Wrist & Sculpted Hand + Fingers
       const wrist = this._makeJoint(`wrist${side}`, elbow, 0, -0.26, 0);
-      const hand = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.088, 0.024), this.boneMat);
-      hand.position.set(0, -0.045, 0.005);
+      const wristCuff = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.020, 0.020, 12), this.fasciaMat);
+      wristCuff.scale.set(1.15, 1, 0.72);
+      wrist.add(wristCuff);
+      const hand = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.058, 0.022), this.deepMyoMat);
+      hand.position.set(0, -0.032, 0.004);
       wrist.add(hand);
+      for (let f = 0; f < 4; f++) {
+        const finger = new THREE.Mesh(new THREE.CylinderGeometry(0.0045, 0.0038, 0.036, 6), this.cartilageMat);
+        finger.position.set((f - 1.5) * 0.010, -0.072, 0.004);
+        wrist.add(finger);
+      }
 
       // Grip anchor inside palm for barbells / dumbbells / cables
       this._makeAnchor(`grip${side}`, wrist, 0, -0.052, 0.012);
@@ -390,6 +447,11 @@ export class EcorcheHumanModel {
       femur.position.set(0, -0.21, 0);
       femur.castShadow = true;
       hip.add(femur);
+
+      // Iliotibial (IT) Band white fascia strip along outer thigh
+      const itBand = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.36, 0.022), this.fasciaMat);
+      itBand.position.set(s * 0.058, -0.21, -0.005);
+      hip.add(itBand);
 
       const knee = this._makeJoint(`knee${side}`, hip, 0, -0.425, 0);
       const patella = new THREE.Mesh(new THREE.SphereGeometry(0.033, 14, 14), this.cartilageMat);
@@ -509,11 +571,12 @@ export class EcorcheHumanModel {
     const mat = new THREE.MeshStandardMaterial({
       map: this.fiberMap,
       bumpMap: this.fiberBump,
-      bumpScale: 0.008,
+      bumpScale: 0.014,
+      roughnessMap: this.fiberRoughness,
       color: STATE_COLORS.neutral.clone(),
       emissive: STATE_EMISSIVE.neutral.clone(),
       emissiveIntensity: 0.35,
-      roughness: 0.46,
+      roughness: 0.44,
       metalness: 0.06
     });
 

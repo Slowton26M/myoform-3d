@@ -8,12 +8,19 @@ import {
   addMicroBreathingOrRepHint,
   smoothStep
 } from './poseEngine.js';
+import {
+  UI_STRINGS,
+  MUSCLE_PART_LABELS_VI,
+  MUSCLE_GROUPS_VI,
+  EXERCISES_VI
+} from './i18n.js';
 
 class MyoFormApp {
   constructor() {
     this.container = document.getElementById('canvasContainer');
 
     // Application State
+    this.lang = localStorage.getItem('myoform_lang') || 'en';
     this.mode = 'explore'; // 'explore' | 'exercise' | 'mistakes'
     this.regionFilter = 'all';
     this.selectedMuscleId = null;
@@ -43,7 +50,7 @@ class MyoFormApp {
     this._initModel();
     this._initRaycasting();
     this._bindUI();
-    this._renderMuscleGrid();
+    this._applyLanguage(this.lang);
 
     // Start render loop
     this.lastTime = performance.now();
@@ -147,20 +154,22 @@ class MyoFormApp {
         tooltip.classList.remove('hidden');
         tooltip.style.left = `${e.clientX - rect.left}px`;
         tooltip.style.top = `${e.clientY - rect.top}px`;
-        tooltipName.textContent = label;
+        const tr = this._t();
+        tooltipName.textContent = this._getPartLabel(label);
 
         if (this.activeExerciseId) {
           const ex = EXERCISES[this.activeExerciseId];
+          const exTitle = this._getExField(ex.id, 'name', ex.name);
           const matchedMistake = this._findMistakeForMuscle(ex, subPartId, muscleGroupId);
           if (matchedMistake) {
-            tooltipRole.textContent = `⚠️ Click if you feel ${ex.name} here!`;
+            tooltipRole.textContent = `${tr.tooltipWrongFeelPrefix} ${exTitle} ${tr.tooltipWrongFeelSuffix}`.trim();
           } else if (muscleGroupId === ex.targetGroup) {
-            tooltipRole.textContent = `🎯 Primary target muscle of ${ex.name}`;
+            tooltipRole.textContent = `${tr.tooltipPrimaryTarget} ${exTitle}`;
           } else {
-            tooltipRole.textContent = `Click to inspect ${this._getGroupName(muscleGroupId)} exercises`;
+            tooltipRole.textContent = `${tr.tooltipInspectPrefix} ${this._getGroupName(muscleGroupId)} ${tr.tooltipInspectSuffix}`.trim();
           }
         } else {
-          tooltipRole.textContent = 'Click to view top exercises';
+          tooltipRole.textContent = tr.tooltipClickExplore;
         }
       } else {
         this.human.setHoveredMuscle(null, null);
@@ -202,9 +211,49 @@ class MyoFormApp {
     return idx >= 0 ? { mistake: ex.mistakes[idx], index: idx } : null;
   }
 
+  _t() {
+    return UI_STRINGS[this.lang] || UI_STRINGS.en;
+  }
+
+  _getPartLabel(enLabel) {
+    if (this.lang === 'vi') {
+      return MUSCLE_PART_LABELS_VI[enLabel] || enLabel;
+    }
+    return enLabel;
+  }
+
+  _getGroupField(groupId, field, fallback) {
+    if (this.lang === 'vi' && MUSCLE_GROUPS_VI[groupId] && MUSCLE_GROUPS_VI[groupId][field]) {
+      return MUSCLE_GROUPS_VI[groupId][field];
+    }
+    return fallback;
+  }
+
+  _getExField(exId, field, fallback) {
+    if (this.lang === 'vi' && EXERCISES_VI[exId] && EXERCISES_VI[exId][field]) {
+      return EXERCISES_VI[exId][field];
+    }
+    return fallback;
+  }
+
+  _getStepLocalized(exId, idx, step) {
+    if (this.lang === 'vi' && EXERCISES_VI[exId]?.steps?.[idx]) {
+      return { ...step, ...EXERCISES_VI[exId].steps[idx] };
+    }
+    return step;
+  }
+
+  _getMistakeLocalized(exId, idx, mistake) {
+    if (this.lang === 'vi' && EXERCISES_VI[exId]?.mistakes?.[idx]) {
+      return { ...mistake, ...EXERCISES_VI[exId].mistakes[idx] };
+    }
+    return mistake;
+  }
+
   _getGroupName(id) {
     const g = MUSCLE_GROUPS.find((m) => m.id === id);
-    return g ? g.name : id;
+    if (!g) return id;
+    return this._getGroupField(id, 'name', g.name);
   }
 
   _handle3DMuscleClick(muscleGroupId, subPartId) {
@@ -228,6 +277,13 @@ class MyoFormApp {
   }
 
   _bindUI() {
+    // Language Switcher (EN / VI)
+    document.querySelectorAll('.lang-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this._applyLanguage(btn.dataset.lang);
+      });
+    });
+
     // Update dynamic All count
     const allChip = document.querySelector('.filter-chip[data-region="all"]');
     if (allChip) allChip.textContent = `All (${MUSCLE_GROUPS.length})`;
@@ -377,9 +433,162 @@ class MyoFormApp {
     };
   }
 
+  _applyLanguage(lang) {
+    this.lang = lang === 'vi' ? 'vi' : 'en';
+    localStorage.setItem('myoform_lang', this.lang);
+    document.documentElement.lang = this.lang;
+
+    document.querySelectorAll('.lang-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.lang === this.lang);
+    });
+
+    const tr = this._t();
+    const setText = (sel, val) => {
+      const el = document.querySelector(sel);
+      if (el) el.textContent = val;
+    };
+    const setHTML = (sel, val) => {
+      const el = document.querySelector(sel);
+      if (el) el.innerHTML = val;
+    };
+
+    setText('.brand-subtitle', tr.brandSubtitle);
+    setHTML('#tabExplore', `<span class="step-dot">1</span> ${tr.tabExplore}`);
+    setHTML('#tabExercise', `<span class="step-dot">2</span> ${tr.tabExercise}`);
+    setHTML('#tabMistakes', `<span class="step-dot">3</span> ${tr.tabMistakes}`);
+    setText('#contextHintText', this.activeExerciseId ? tr.hintExercise : tr.hintExplore);
+
+    // Left panel
+    setText('.panel-left .eyebrow', tr.eyebrowAnatomy);
+    setText('#leftPanelTitle', tr.leftTitle);
+    setText('#leftPanelDesc', tr.leftDesc);
+    setText('.filter-chip[data-region="all"]', `${tr.regionAll} (${MUSCLE_GROUPS.length})`);
+    setText('.filter-chip[data-region="upper-front"]', tr.regionUpperFront);
+    setText('.filter-chip[data-region="upper-back"]', tr.regionUpperBack);
+    setText('.filter-chip[data-region="lower"]', tr.regionLower);
+    setText('#btnClearMuscle', tr.allMusclesBtn);
+
+    const bioKeys = document.querySelectorAll('.bio-meta .bio-key');
+    if (bioKeys[0]) bioKeys[0].textContent = tr.bioAttachments;
+    if (bioKeys[1]) bioKeys[1].textContent = tr.bioAction;
+    if (bioKeys[2]) bioKeys[2].textContent = tr.bioCue;
+
+    // Camera dock & Legend
+    setText('.dock-label', tr.dockViewLabel);
+    setText('.cam-btn[data-cam="threeQuarter"]', tr.cam34);
+    setText('.cam-btn[data-cam="front"]', tr.camFront);
+    setText('.cam-btn[data-cam="side"]', tr.camSide);
+    setText('.cam-btn[data-cam="back"]', tr.camBack);
+    setText('#btnAutoRotate', tr.camSpin);
+
+    const legendItems = document.querySelectorAll('.legend-bar .legend-item');
+    const legendPairs = [
+      [tr.legendContractTitle, tr.legendContractSub],
+      [tr.legendStretchTitle, tr.legendStretchSub],
+      [tr.legendStabilizeTitle, tr.legendStabilizeSub],
+      [tr.legendMistakeTitle, tr.legendMistakeSub],
+      [tr.legendFixTitle, tr.legendFixSub]
+    ];
+    legendItems.forEach((item, i) => {
+      if (!legendPairs[i]) return;
+      const st = item.querySelector('strong');
+      const sm = item.querySelector('small');
+      if (st) st.textContent = legendPairs[i][0];
+      if (sm) sm.textContent = legendPairs[i][1];
+    });
+
+    const meterHeads = document.querySelectorAll('.live-meters .meter-head span');
+    if (meterHeads[0]) meterHeads[0].textContent = tr.meterContract;
+    if (meterHeads[1]) meterHeads[1].textContent = tr.meterStretch;
+
+    // Right panel empty state
+    setText('#rightEmptyState h3', tr.emptyTitle);
+    setText('#rightEmptyState > p', tr.emptyIntro);
+    const featItems = document.querySelectorAll('.feature-checklist li');
+    const featPairs = [
+      [tr.emptyFeat1Title, tr.emptyFeat1Desc],
+      [tr.emptyFeat2Title, tr.emptyFeat2Desc],
+      [tr.emptyFeat3Title, tr.emptyFeat3Desc]
+    ];
+    featItems.forEach((li, i) => {
+      if (!featPairs[i]) return;
+      const st = li.querySelector('strong');
+      const sp = li.querySelector('span');
+      if (st) st.textContent = featPairs[i][0];
+      if (sp) sp.textContent = featPairs[i][1];
+    });
+    setText('.quick-start-box .eyebrow', tr.popularDemoEyebrow);
+    setText('#btnQuickBench', tr.btnQuickBench);
+    setText('[data-quick-ex="lat_pulldown"]', tr.quickLat);
+    setText('[data-quick-ex="barbell_squat"]', tr.quickSquat);
+    setText('[data-quick-ex="dumbbell_curl"]', tr.quickCurl);
+
+    // Right panel exercise coach static labels
+    setText('#subtabSteps', tr.subtabSteps);
+    const misBadge = document.getElementById('mistakeCountBadge');
+    const misTab = document.getElementById('subtabMistakes');
+    if (misTab && misBadge) {
+      const count = misBadge.textContent;
+      misTab.innerHTML = `${tr.subtabMistakes} <span class="badge-warn" id="mistakeCountBadge">${count}</span>`;
+    }
+    setText('.wm-primary', tr.wmPrimary);
+    setText('.wm-secondary', tr.wmSecondary);
+    setText('.wm-stabilizer', tr.wmStabilizers);
+    const scrubLabels = document.querySelectorAll('.scrubber-labels span');
+    if (scrubLabels[0]) scrubLabels[0].textContent = tr.scrubSetup;
+    if (scrubLabels[1]) scrubLabels[1].textContent = tr.scrubStretch;
+    if (scrubLabels[2]) scrubLabels[2].textContent = tr.scrubContract;
+    setText('.steps-list-header span', tr.stepsListHeader);
+    setText('#btnJumpToMistakes strong', tr.mistakeCtaTitle);
+    setText('#btnJumpToMistakes span', tr.mistakeCtaDesc);
+
+    setText('.mistake-intro-box strong', tr.mistakeIntroTitle);
+    setHTML('.mistake-intro-box p', tr.mistakeIntroDesc);
+    setText('#mistakeClickPrompt strong', tr.mistakePromptTitle);
+    setText('#mistakeClickPrompt span:last-child', tr.mistakePromptSub);
+    setText('#btnShowWrongForm', tr.btnShowWrong);
+    setText('#btnShowFixedForm', tr.btnShowFixed);
+    setText('.wrong-block .diag-label', tr.diagWhatWrong);
+    setText('.physio-block .diag-label', tr.diagWhy);
+    setText('.fix-block .diag-label', tr.diagHowFix);
+
+    // Re-render dynamic lists/cards for current state
+    this._renderMuscleGrid();
+    if (this.selectedMuscleId) {
+      this._renderSelectedMuscleCard();
+      if (!this.activeExerciseId) {
+        const grp = MUSCLE_GROUPS.find((m) => m.id === this.selectedMuscleId);
+        if (grp) {
+          setText('#stageBannerTag', tr.stageSelectedMuscle);
+          setText('#stageBannerTitle', `${this._getGroupField(grp.id, 'name', grp.name)} (${grp.latin.split('(')[0].trim()})`);
+          setText('#stageBannerCue', tr.stageSelectedCue);
+        }
+      }
+    }
+
+    if (this.activeExerciseId) {
+      const ex = EXERCISES[this.activeExerciseId];
+      if (ex) {
+        setText('#exEquipmentTag', this._getExField(ex.id, 'equipmentLabel', ex.equipmentLabel));
+        setText('#exTitle', this._getExField(ex.id, 'name', ex.name));
+        setText('#exSummary', this._getExField(ex.id, 'summary', ex.summary));
+        setText('#wmPrimary', this._getExField(ex.id, 'primaryNames', ex.primaryNames));
+        setText('#wmSecondary', this._getExField(ex.id, 'secondaryNames', ex.secondaryNames));
+        setText('#wmStabilizers', this._getExField(ex.id, 'stabilizerNames', ex.stabilizerNames));
+        this._renderStepCards(ex);
+        this._renderMistakeChips(ex);
+        this._syncPlaybackUI();
+        if (this.mode === 'mistakes') {
+          this.switchToMistakesTab(this.activeMistakeIndex);
+        }
+      }
+    }
+  }
+
   _renderMuscleGrid() {
     const grid = document.getElementById('muscleGrid');
     grid.innerHTML = '';
+    const tr = this._t();
 
     const list = MUSCLE_GROUPS.filter(
       (m) => this.regionFilter === 'all' || m.region === this.regionFilter
@@ -389,10 +598,11 @@ class MyoFormApp {
       const btn = document.createElement('button');
       btn.className = `muscle-chip-btn ${this.selectedMuscleId === m.id ? 'active' : ''}`;
       const exCount = (EXERCISES_BY_MUSCLE[m.id] || []).length;
+      const mName = this._getGroupField(m.id, 'name', m.name);
       btn.innerHTML = `
         <div class="mc-name">
-          <span>${m.name}</span>
-          <small>${exCount} ex</small>
+          <span>${mName}</span>
+          <small>${exCount} ${tr.exCountSuffix}</small>
         </div>
         <div class="mc-sub">${m.latin}</div>
       `;
@@ -433,13 +643,13 @@ class MyoFormApp {
     this._renderMuscleGrid();
     if (this.selectedMuscleId) this._renderSelectedMuscleCard();
 
-    document.getElementById('contextHintText').textContent =
-      'Drag to rotate 360° • Click any muscle on the body';
+    document.getElementById('contextHintText').textContent = this._t().hintExplore;
   }
 
   selectMuscleGroup(muscleId, focusCamera = true) {
     const grp = MUSCLE_GROUPS.find((m) => m.id === muscleId);
     if (!grp) return;
+    const tr = this._t();
 
     this.selectedMuscleId = muscleId;
     this.activeExerciseId = null;
@@ -462,9 +672,9 @@ class MyoFormApp {
     document.getElementById('rightEmptyState').classList.remove('hidden');
     document.getElementById('rightExerciseContent').classList.add('hidden');
     document.getElementById('stageBanner').classList.remove('hidden');
-    document.getElementById('stageBannerTag').textContent = 'SELECTED MUSCLE GROUP';
-    document.getElementById('stageBannerTitle').textContent = `${grp.name} (${grp.latin.split('(')[0].trim()})`;
-    document.getElementById('stageBannerCue').textContent = 'Pick a top exercise on the left to watch 3D motion & form cues.';
+    document.getElementById('stageBannerTag').textContent = tr.stageSelectedMuscle;
+    document.getElementById('stageBannerTitle').textContent = `${this._getGroupField(grp.id, 'name', grp.name)} (${grp.latin.split('(')[0].trim()})`;
+    document.getElementById('stageBannerCue').textContent = tr.stageSelectedCue;
     document.getElementById('mistakeClickPrompt').classList.add('hidden');
     document.getElementById('liveMeters').classList.add('hidden');
 
@@ -474,16 +684,22 @@ class MyoFormApp {
   _renderSelectedMuscleCard() {
     const grp = MUSCLE_GROUPS.find((m) => m.id === this.selectedMuscleId);
     if (!grp) return;
+    const tr = this._t();
 
     const sec = document.getElementById('selectedMuscleSection');
     sec.classList.remove('hidden');
 
+    const gName = this._getGroupField(grp.id, 'name', grp.name);
     document.getElementById('muscleLatinName').textContent = grp.latin;
-    document.getElementById('muscleCommonName').textContent = grp.name;
-    document.getElementById('muscleAttachments').textContent = grp.attachments;
-    document.getElementById('muscleAction').textContent = grp.action;
-    document.getElementById('muscleCue').textContent = grp.cue;
-    document.getElementById('exerciseTargetName').textContent = grp.name;
+    document.getElementById('muscleCommonName').textContent = gName;
+    document.getElementById('muscleAttachments').textContent = this._getGroupField(grp.id, 'attachments', grp.attachments);
+    document.getElementById('muscleAction').textContent = this._getGroupField(grp.id, 'action', grp.action);
+    document.getElementById('muscleCue').textContent = this._getGroupField(grp.id, 'cue', grp.cue);
+
+    const subHeader = document.querySelector('.exercises-subheader span');
+    if (subHeader) {
+      subHeader.innerHTML = `${tr.topExercisesFor} <strong id="exerciseTargetName">${gName}</strong>`;
+    }
 
     const exIds = EXERCISES_BY_MUSCLE[grp.id] || [];
     document.getElementById('exerciseCountPill').textContent = String(exIds.length);
@@ -497,15 +713,17 @@ class MyoFormApp {
       const btn = document.createElement('button');
       btn.className = `exercise-card-btn ${this.activeExerciseId === exId ? 'active' : ''}`;
       const isPrimary = ex.targetGroup === grp.id;
+      const exName = this._getExField(ex.id, 'name', ex.name);
+      const exDiff = this._getExField(ex.id, 'difficulty', ex.difficulty);
       btn.innerHTML = `
         <div class="ex-card-top">
-          <span class="ex-card-name">${ex.name}</span>
-          <span class="ex-card-arrow">Animate →</span>
+          <span class="ex-card-name">${exName}</span>
+          <span class="ex-card-arrow">${tr.animateArrow}</span>
         </div>
         <div class="ex-card-tags">
-          <span class="mini-tag tag-beginner">${ex.difficulty}</span>
-          <span class="mini-tag">${isPrimary ? 'Primary Target' : 'Compound Synergy'}</span>
-          <span class="mini-tag">${ex.steps.length} Steps</span>
+          <span class="mini-tag tag-beginner">${exDiff}</span>
+          <span class="mini-tag">${isPrimary ? tr.primaryTargetTag : tr.compoundSynergyTag}</span>
+          <span class="mini-tag">${ex.steps.length} ${tr.stepsCountSuffix}</span>
         </div>
       `;
       btn.addEventListener('click', () => this.selectExercise(exId));
@@ -516,6 +734,7 @@ class MyoFormApp {
   selectExercise(exId) {
     const ex = EXERCISES[exId];
     if (!ex) return;
+    const tr = this._t();
 
     this.activeExerciseId = exId;
     if (!this.selectedMuscleId) {
@@ -538,12 +757,12 @@ class MyoFormApp {
     document.getElementById('rightExerciseContent').classList.remove('hidden');
     document.getElementById('liveMeters').classList.remove('hidden');
 
-    document.getElementById('exEquipmentTag').textContent = ex.equipmentLabel;
-    document.getElementById('exTitle').textContent = ex.name;
-    document.getElementById('exSummary').textContent = ex.summary;
-    document.getElementById('wmPrimary').textContent = ex.primaryNames;
-    document.getElementById('wmSecondary').textContent = ex.secondaryNames;
-    document.getElementById('wmStabilizers').textContent = ex.stabilizerNames;
+    document.getElementById('exEquipmentTag').textContent = this._getExField(ex.id, 'equipmentLabel', ex.equipmentLabel);
+    document.getElementById('exTitle').textContent = this._getExField(ex.id, 'name', ex.name);
+    document.getElementById('exSummary').textContent = this._getExField(ex.id, 'summary', ex.summary);
+    document.getElementById('wmPrimary').textContent = this._getExField(ex.id, 'primaryNames', ex.primaryNames);
+    document.getElementById('wmSecondary').textContent = this._getExField(ex.id, 'secondaryNames', ex.secondaryNames);
+    document.getElementById('wmStabilizers').textContent = this._getExField(ex.id, 'stabilizerNames', ex.stabilizerNames);
     document.getElementById('mistakeCountBadge').textContent = String((ex.mistakes || []).length);
 
     this._renderMuscleGrid();
@@ -553,15 +772,15 @@ class MyoFormApp {
 
     this.switchToStepsTab();
 
-    document.getElementById('contextHintText').textContent =
-      'Tip: Click a compensating muscle (e.g. Front Delt or Biceps) on the 3D body to diagnose mistakes!';
+    document.getElementById('contextHintText').textContent = tr.hintExercise;
   }
 
   _renderStepCards(ex) {
     const list = document.getElementById('stepsList');
     list.innerHTML = '';
 
-    ex.steps.forEach((step, idx) => {
+    ex.steps.forEach((rawStep, idx) => {
+      const step = this._getStepLocalized(ex.id, idx, rawStep);
       const card = document.createElement('div');
       card.className = `step-card ${idx === this.activeStepIndex ? 'active' : ''}`;
       card.dataset.stepIdx = String(idx);
@@ -621,19 +840,20 @@ class MyoFormApp {
     const focusBtn = document.getElementById('btnFocusStep');
     const playIcon = document.getElementById('playIcon');
     const playLabel = document.getElementById('playLabel');
+    const tr = this._t();
 
     if (this.playMode === 'step') {
       playBtn.classList.remove('active');
       playIcon.textContent = '▶';
-      playLabel.textContent = 'Loop All Steps';
+      playLabel.textContent = tr.loopBtnResume;
       focusBtn.classList.add('active');
-      focusBtn.textContent = `Inspecting Step ${this.activeStepIndex + 1}`;
+      focusBtn.textContent = `${tr.inspectingStepPrefix} ${this.activeStepIndex + 1}`;
     } else {
       focusBtn.classList.remove('active');
-      focusBtn.textContent = 'Focus Selected Step';
+      focusBtn.textContent = tr.focusSelectedStep;
       playBtn.classList.toggle('active', this.isPlaying);
       playIcon.textContent = this.isPlaying ? '⏸' : '▶';
-      playLabel.textContent = this.isPlaying ? 'Looping Motion' : 'Paused';
+      playLabel.textContent = this.isPlaying ? tr.loopAllSteps : tr.pausedLabel;
     }
   }
 
@@ -658,7 +878,8 @@ class MyoFormApp {
     const wrap = document.getElementById('symptomChips');
     wrap.innerHTML = '';
 
-    (ex.mistakes || []).forEach((m, idx) => {
+    (ex.mistakes || []).forEach((rawM, idx) => {
+      const m = this._getMistakeLocalized(ex.id, idx, rawM);
       const chip = document.createElement('button');
       chip.className = `symptom-chip ${idx === this.activeMistakeIndex ? 'active' : ''}`;
       chip.textContent = m.chipLabel;
@@ -688,7 +909,7 @@ class MyoFormApp {
       el.classList.toggle('active', idx === this.activeMistakeIndex);
     });
 
-    const m = ex.mistakes[this.activeMistakeIndex];
+    const m = this._getMistakeLocalized(ex.id, this.activeMistakeIndex, ex.mistakes[this.activeMistakeIndex]);
     document.getElementById('mistakeTitle').textContent = m.title;
     document.getElementById('mistakeWhatWrong').textContent = m.whatWrong;
     document.getElementById('mistakeWhy').textContent = m.whyPhysio;
@@ -708,15 +929,17 @@ class MyoFormApp {
   _setMistakeComparison(viewState) {
     const ex = EXERCISES[this.activeExerciseId];
     if (!ex) return;
-    const m = ex.mistakes[this.activeMistakeIndex];
-    if (!m) return;
+    const rawM = ex.mistakes[this.activeMistakeIndex];
+    if (!rawM) return;
+    const m = this._getMistakeLocalized(ex.id, this.activeMistakeIndex, rawM);
+    const tr = this._t();
 
     this.mistakeViewState = viewState;
     this.mistakeMorphT = 0;
-    this.mistakeFromPose = this.lastAppliedPose || m.wrongPose;
+    this.mistakeFromPose = this.lastAppliedPose || rawM.wrongPose;
 
-    const fixedStep = ex.steps[m.fixedStepIndex ?? 0] || ex.steps[0];
-    this.mistakeToPose = viewState === 'wrong' ? m.wrongPose : fixedStep.pose;
+    const fixedStep = ex.steps[rawM.fixedStepIndex ?? 0] || ex.steps[0];
+    this.mistakeToPose = viewState === 'wrong' ? rawM.wrongPose : fixedStep.pose;
 
     const btnWrong = document.getElementById('btnShowWrongForm');
     const btnFix = document.getElementById('btnShowFixedForm');
@@ -726,22 +949,22 @@ class MyoFormApp {
       btnWrong.className = 'compare-btn active-wrong';
       btnFix.className = 'compare-btn';
       statusBanner.className = 'mistake-status-pill wrong';
-      statusBanner.textContent = `❌ Showing Wrong Form: Overloading ${m.chipLabel.replace('Feel it in ', '').replace('Feel ', '')}`;
-      this.human.showErrorBeaconAtMuscle(m.beaconTarget, true);
+      statusBanner.textContent = `${tr.mistakeBannerWrongPrefix} ${m.chipLabel.replace('Feel it in ', '').replace('Feel ', '')}`;
+      this.human.showErrorBeaconAtMuscle(rawM.beaconTarget, true);
 
-      document.getElementById('stageBannerTag').textContent = 'COMMON FORM MISTAKE';
+      document.getElementById('stageBannerTag').textContent = tr.stageMistakeTag;
       document.getElementById('stageBannerTitle').textContent = m.title;
-      document.getElementById('stageBannerCue').textContent =
-        'Click "✅ Show How to Fix (3D)" on the right to watch the biomechanical correction!';
+      document.getElementById('stageBannerCue').textContent = tr.stageMistakeCue;
     } else {
       btnWrong.className = 'compare-btn';
       btnFix.className = 'compare-btn active-fix';
       statusBanner.className = 'mistake-status-pill fixed';
-      statusBanner.textContent = `✅ Showing Corrected Biomechanics — Load Back on ${this._getGroupName(ex.targetGroup)}!`;
+      statusBanner.textContent = `${tr.mistakeBannerFixedPrefix} ${this._getGroupName(ex.targetGroup)}!`;
       this.human.showErrorBeaconAtMuscle(null, false);
 
-      document.getElementById('stageBannerTag').textContent = 'CORRECTED 3D FORM';
-      document.getElementById('stageBannerTitle').textContent = `${ex.name} — Fixed Posture`;
+      const exTitle = this._getExField(ex.id, 'name', ex.name);
+      document.getElementById('stageBannerTag').textContent = tr.stageFixedTag;
+      document.getElementById('stageBannerTitle').textContent = `${exTitle} — ${tr.stageFixedSuffix}`;
       document.getElementById('stageBannerCue').textContent = m.fixes[0];
     }
   }
@@ -845,14 +1068,18 @@ class MyoFormApp {
     }
   }
 
-  _updateLiveTelemetry(stretchPct, contractPct, step, ex) {
+  _updateLiveTelemetry(stretchPct, contractPct, rawStep, ex) {
+    const step = this._getStepLocalized(ex.id, this.activeStepIndex, rawStep);
+    const exTitle = this._getExField(ex.id, 'name', ex.name);
+    const stepWord = this.lang === 'vi' ? 'BƯỚC' : 'STEP';
+
     document.getElementById('valContraction').textContent = `${contractPct}%`;
     document.getElementById('barContraction').style.width = `${contractPct}%`;
 
     document.getElementById('valStretch').textContent = `${stretchPct}%`;
     document.getElementById('barStretch').style.width = `${stretchPct}%`;
 
-    document.getElementById('stageBannerTag').textContent = `${ex.name.toUpperCase()} • STEP ${this.activeStepIndex + 1}/${ex.steps.length}`;
+    document.getElementById('stageBannerTag').textContent = `${exTitle.toUpperCase()} • ${stepWord} ${this.activeStepIndex + 1}/${ex.steps.length}`;
     document.getElementById('stageBannerTitle').textContent = step.title;
     document.getElementById('stageBannerCue').textContent = step.cue;
   }

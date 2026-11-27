@@ -207,7 +207,42 @@ button {
   color: #FFF9F2;
 }
 
-/* TOPBAR HINT */
+/* TOPBAR HINT & LANGUAGE SWITCHER */
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.lang-switch {
+  display: flex;
+  align-items: center;
+  background: var(--bg-card-alt);
+  border: 1px solid var(--border-warm);
+  border-radius: var(--radius-pill);
+  padding: 3px;
+  gap: 2px;
+}
+
+.lang-btn {
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: var(--text-secondary);
+  transition: all 0.15s ease;
+}
+
+.lang-btn:hover {
+  color: var(--text-primary);
+}
+
+.lang-btn.active {
+  background: var(--brand);
+  color: #FFF9F2;
+  box-shadow: var(--shadow-sm);
+}
+
 .hint-pill {
   display: flex;
   align-items: center;
@@ -606,7 +641,7 @@ button {
   position: absolute;
   top: 14px;
   left: 14px;
-  max-width: min(320px, calc(100% - 310px));
+  max-width: min(300px, calc(100% - 375px));
   display: flex;
   flex-direction: column;
   gap: 8px;
