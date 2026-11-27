@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MyoForm 3D — Anatomical Muscle Motion & Form Coach</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./css/styles.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three.module.js",
+        "three/addons/": "./vendor/addons/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- TOP HEADER BAR -->
+    <header class="topbar">
+      <div class="brand" id="btnResetHome" title="Return to 360° Muscle Explorer">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32" fill="none">
+            <circle cx="16" cy="16" r="14" stroke="currentColor" stroke-width="1.8" opacity="0.35"/>
+            <path d="M10 21C10 15.5 13 13 16 8C19 13 22 15.5 22 21C22 23.2 19.3 25 16 25C12.7 25 10 23.2 10 21Z" fill="currentColor" opacity="0.2"/>
+            <path d="M16 7V25M11.5 18.5C13.2 16.5 14.6 14.5 16 11.5C17.4 14.5 18.8 16.5 20.5 18.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
+        <div>
+          <span class="brand-title">MyoForm <span class="brand-badge">3D Lab</span></span>
+          <span class="brand-subtitle">Interactive Muscle Physiology &amp; Beginner Form Coach</span>
+        </div>
+      </div>
+
+      <!-- Mode Breadcrumb / Navigation Pills -->
+      <nav class="mode-tabs" aria-label="Workspace mode">
+        <button class="mode-tab active" data-mode="explore" id="tabExplore">
+          <span class="step-dot">1</span> Explore 3D Muscles
+        </button>
+        <button class="mode-tab" data-mode="exercise" id="tabExercise" disabled>
+          <span class="step-dot">2</span> Step-by-Step Motion
+        </button>
+        <button class="mode-tab" data-mode="mistakes" id="tabMistakes" disabled>
+          <span class="step-dot">3</span> Mistake &amp; Feel Fixer
+        </button>
+      </nav>
+
+      <div class="topbar-actions">
+        <div class="hint-pill" id="contextHint">
+          <span class="pulse-dot"></span>
+          <span id="contextHintText">Drag to rotate 360° • Click any muscle on the body</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- MAIN 3-COLUMN WORKSPACE -->
+    <main class="workspace">
+      <!-- LEFT PANEL: MUSCLE ANATOMY & TOP EXERCISES -->
+      <aside class="panel panel-left" aria-label="Muscle Explorer and Exercises">
+        <div class="panel-scroll">
+          <!-- Beginner Welcome / Muscle Picker Header -->
+          <div class="section-header">
+            <span class="eyebrow">360° Écorché Anatomy</span>
+            <h2 id="leftPanelTitle">Select a Muscle Group</h2>
+            <p class="section-desc" id="leftPanelDesc">
+              Click directly on the skinless 3D muscle figure or choose a group below to discover the best beginner exercises.
+            </p>
+          </div>
+
+          <!-- Quick Body Region Filter -->
+          <div class="region-filter" role="tablist" aria-label="Body regions">
+            <button class="filter-chip active" data-region="all">All (11)</button>
+            <button class="filter-chip" data-region="upper-front">Front Upper</button>
+            <button class="filter-chip" data-region="upper-back">Back &amp; Pull</button>
+            <button class="filter-chip" data-region="lower">Legs &amp; Core</button>
+          </div>
+
+          <!-- Muscle Chips Grid -->
+          <div class="muscle-grid" id="muscleGrid"></div>
+
+          <!-- Selected Muscle Physiology Card + Top Exercises -->
+          <section class="selected-muscle-card hidden" id="selectedMuscleSection">
+            <div class="muscle-bio-header">
+              <div>
+                <span class="latin-label" id="muscleLatinName">Pectoralis Major</span>
+                <h3 id="muscleCommonName">Chest</h3>
+              </div>
+              <button class="btn-ghost-sm" id="btnClearMuscle" title="Show all muscles">All Muscles</button>
+            </div>
+            <div class="bio-meta">
+              <div class="bio-row">
+                <span class="bio-key">Attachments</span>
+                <span class="bio-val" id="muscleAttachments">—</span>
+              </div>
+              <div class="bio-row">
+                <span class="bio-key">Primary Action</span>
+                <span class="bio-val" id="muscleAction">—</span>
+              </div>
+              <div class="bio-row">
+                <span class="bio-key">Mind-Muscle Cue</span>
+                <span class="bio-val highlight-cue" id="muscleCue">—</span>
+              </div>
+            </div>
+
+            <div class="exercises-subheader">
+              <span>Top Exercises for <strong id="exerciseTargetName">Chest</strong></span>
+              <span class="count-pill" id="exerciseCountPill">3</span>
+            </div>
+            <div class="exercise-list" id="exerciseList"></div>
+          </section>
+        </div>
+      </aside>
+
+      <!-- CENTER STAGE: 360° 3D HUMAN MUSCLE VIEWPORT -->
+      <section class="viewport-stage" aria-label="3D Anatomical Human Body">
+        <div id="canvasContainer" class="canvas-container"></div>
+
+        <!-- Floating Hover Tooltip on 3D Muscle -->
+        <div id="hoverTooltip" class="hover-tooltip hidden" role="tooltip">
+          <div class="tooltip-title" id="tooltipName">Pectoralis Major</div>
+          <div class="tooltip-sub" id="tooltipRole">Click to view top exercises</div>
+        </div>
+
+        <!-- Top-Left Floating Stack: Active Exercise / Mistake Banner + Prompt -->
+        <div class="stage-top-left-stack">
+          <div class="stage-banner hidden" id="stageBanner">
+            <div class="stage-banner-tag" id="stageBannerTag">ACTIVE EXERCISE</div>
+            <div class="stage-banner-title" id="stageBannerTitle">Barbell Bench Press</div>
+            <div class="stage-banner-cue" id="stageBannerCue">Step 1: Puff out chest &amp; depress shoulders</div>
+          </div>
+
+          <div class="mistake-click-prompt hidden" id="mistakeClickPrompt">
+            <span class="prompt-icon">👆</span>
+            <div>
+              <strong>Click any muscle on the 3D body where you feel strain</strong>
+              <span>(e.g. Front Delt or Biceps) — or choose a symptom on the right!</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Top-Right Floating Camera & View Controls -->
+        <div class="camera-dock" aria-label="360 Camera Views">
+          <span class="dock-label">360° View</span>
+          <button class="cam-btn active" data-cam="threeQuarter" title="3/4 Anatomical View">3/4</button>
+          <button class="cam-btn" data-cam="front" title="Anterior (Front) View">Front</button>
+          <button class="cam-btn" data-cam="side" title="Lateral (Side) Form View">Side</button>
+          <button class="cam-btn" data-cam="back" title="Posterior (Back) View">Back</button>
+          <button class="cam-btn" id="btnAutoRotate" title="Toggle slow 360° rotation">↻ Spin</button>
+        </div>
+
+        <!-- Bottom Floating Legend & Live Stretch / Contraction Telemetry -->
+        <div class="physiology-hud">
+          <div class="legend-bar">
+            <div class="legend-item">
+              <span class="swatch swatch-contract"></span>
+              <div>
+                <strong>Contraction</strong>
+                <small>Shortening &amp; peak squeeze</small>
+              </div>
+            </div>
+            <div class="legend-item">
+              <span class="swatch swatch-stretch"></span>
+              <div>
+                <strong>Stretching</strong>
+                <small>Lengthening under load</small>
+              </div>
+            </div>
+            <div class="legend-item">
+              <span class="swatch swatch-stabilize"></span>
+              <div>
+                <strong>Stabilizer</strong>
+                <small>Joint lock &amp; posture</small>
+              </div>
+            </div>
+            <div class="legend-item" id="legendMistakeItem">
+              <span class="swatch swatch-mistake"></span>
+              <div>
+                <strong>Compensating</strong>
+                <small>Wrong form overload</small>
+              </div>
+            </div>
+            <div class="legend-item">
+              <span class="swatch swatch-fix"></span>
+              <div>
+                <strong>Corrected</strong>
+                <small>Fixed form target</small>
+              </div>
+            </div>
+          </div>
+
+          <!-- Real-Time Fiber Length & Tension Meters (Visible during Exercise) -->
+          <div class="live-meters hidden" id="liveMeters">
+            <div class="meter-box">
+              <div class="meter-head">
+                <span>Muscle Contraction (Concentric Squeeze)</span>
+                <strong id="valContraction">0%</strong>
+              </div>
+              <div class="meter-track">
+                <div class="meter-fill fill-contract" id="barContraction" style="width: 0%"></div>
+              </div>
+            </div>
+            <div class="meter-box">
+              <div class="meter-head">
+                <span>Muscle Stretch (Eccentric Lengthening)</span>
+                <strong id="valStretch">0%</strong>
+              </div>
+              <div class="meter-track">
+                <div class="meter-fill fill-stretch" id="barStretch" style="width: 0%"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- RIGHT PANEL: STEP-BY-STEP COACHING & COMMON MISTAKE FIXER -->
+      <aside class="panel panel-right" aria-label="Biomechanics Coach and Mistake Fixer">
+        <div class="panel-scroll">
+          <!-- EMPTY STATE (Before an exercise is chosen) -->
+          <div id="rightEmptyState" class="empty-coach">
+            <div class="empty-illustration">
+              <div class="anat-ring">
+                <span>360°</span>
+              </div>
+            </div>
+            <h3>Interactive Biomechanics Coach</h3>
+            <p>
+              Choose any muscle on the 3D human model and pick an exercise to unlock:
+            </p>
+            <ul class="feature-checklist">
+              <li>
+                <strong>Step-by-Step 3D Form Cues</strong>
+                <span>See posture setups like puffing out the chest and depressing shoulder blades.</span>
+              </li>
+              <li>
+                <strong>Stretch vs. Contraction Visualizer</strong>
+                <span>Watch muscle fibers elongate in eccentric stretch and bulge at peak squeeze.</span>
+              </li>
+              <li>
+                <strong>“Feel It in the Wrong Place?” Fixer</strong>
+                <span>Click a compensating muscle (like Front Delt or Biceps in Bench Press) to see what went wrong and watch the 3D fix.</span>
+              </li>
+            </ul>
+            <div class="quick-start-box">
+              <span class="eyebrow">Popular Beginner Demo</span>
+              <button class="btn-primary full-width" id="btnQuickBench">
+                Try Barbell Bench Press Demo →
+              </button>
+              <div class="quick-subbtns">
+                <button class="btn-secondary-sm" data-quick-ex="lat_pulldown">Lat Pulldown</button>
+                <button class="btn-secondary-sm" data-quick-ex="barbell_squat">Back Squat</button>
+                <button class="btn-secondary-sm" data-quick-ex="dumbbell_curl">Bicep Curl</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- ACTIVE EXERCISE COACH VIEW -->
+          <div id="rightExerciseContent" class="hidden">
+            <!-- Sub-navigation inside Selected Exercise -->
+            <div class="coach-subtabs">
+              <button class="subtab active" id="subtabSteps" data-subtab="steps">
+                Step-by-Step Motion
+              </button>
+              <button class="subtab" id="subtabMistakes" data-subtab="mistakes">
+                Common Mistakes <span class="badge-warn" id="mistakeCountBadge">3</span>
+              </button>
+            </div>
+
+            <div class="exercise-header-block">
+              <span class="eyebrow" id="exEquipmentTag">Barbell • Compound</span>
+              <h2 id="exTitle">Barbell Bench Press</h2>
+              <p class="section-desc" id="exSummary"></p>
+            </div>
+
+            <!-- Active Muscles Breakdown -->
+            <div class="working-muscles-card" id="workingMusclesCard">
+              <div class="wm-row">
+                <span class="wm-badge wm-primary">Primary Mover</span>
+                <span class="wm-names" id="wmPrimary">Pectoralis Major</span>
+              </div>
+              <div class="wm-row">
+                <span class="wm-badge wm-secondary">Synergists</span>
+                <span class="wm-names" id="wmSecondary">Triceps, Anterior Deltoid</span>
+              </div>
+              <div class="wm-row">
+                <span class="wm-badge wm-stabilizer">Stabilizers</span>
+                <span class="wm-names" id="wmStabilizers">Lower Traps, Lats, Core</span>
+              </div>
+            </div>
+
+            <!-- TAB A: STEP-BY-STEP MOTION & PLAYBACK -->
+            <div id="paneSteps">
+              <div class="playback-card">
+                <div class="playback-top">
+                  <div class="playback-btns">
+                    <button class="btn-icon-pill" id="btnPlayToggle" title="Play / Pause continuous motion">
+                      <span id="playIcon">⏸</span> <span id="playLabel">Loop All Steps</span>
+                    </button>
+                    <button class="btn-mode-pill" id="btnFocusStep" title="Focus on selected step only">
+                      Focus Selected Step
+                    </button>
+                  </div>
+                  <div class="speed-group" aria-label="Animation speed">
+                    <button class="speed-btn" data-speed="0.5">0.5×</button>
+                    <button class="speed-btn active" data-speed="1">1×</button>
+                    <button class="speed-btn" data-speed="1.5">1.5×</button>
+                  </div>
+                </div>
+
+                <div class="scrubber-wrap">
+                  <input type="range" id="repScrubber" min="0" max="100" value="0" aria-label="Exercise motion timeline" />
+                  <div class="scrubber-labels">
+                    <span>Setup</span>
+                    <span>Stretch (Eccentric)</span>
+                    <span>Contraction (Concentric)</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="steps-list-header">
+                <span>Click any step to inspect posture &amp; muscle state</span>
+              </div>
+              <div class="steps-list" id="stepsList"></div>
+
+              <!-- CTA to check Common Mistakes -->
+              <button class="mistake-cta-card" id="btnJumpToMistakes">
+                <div class="mistake-cta-icon">⚠️</div>
+                <div>
+                  <strong>Feeling it in the wrong muscle?</strong>
+                  <span>Click here (or click Biceps / Front Delt on the 3D body) to diagnose &amp; fix your form.</span>
+                </div>
+              </button>
+            </div>
+
+            <!-- TAB B: COMMON MISTAKES & "FEEL ON WRONG MUSCLE" DIAGNOSTIC -->
+            <div id="paneMistakes" class="hidden">
+              <div class="mistake-intro-box">
+                <strong>Where do you feel unwanted strain or burn?</strong>
+                <p>Click that muscle directly on the <strong>3D human body</strong> or pick a symptom below to compare <em>Wrong Form</em> vs. <em>Corrected Form</em>.</p>
+              </div>
+
+              <!-- Symptom Quick Chips -->
+              <div class="symptom-chips" id="symptomChips"></div>
+
+              <!-- Selected Mistake Detail & Wrong-vs-Fix 3D Toggle -->
+              <div class="mistake-detail-card" id="mistakeDetailCard">
+                <div class="mistake-compare-toggle" role="group" aria-label="Compare Wrong Form vs Fixed Form">
+                  <button class="compare-btn active-wrong" id="btnShowWrongForm">
+                    ❌ Show Wrong Form (3D)
+                  </button>
+                  <button class="compare-btn" id="btnShowFixedForm">
+                    ✅ Show How to Fix (3D)
+                  </button>
+                </div>
+
+                <div class="mistake-status-pill wrong" id="mistakeStatusBanner">
+                  Showing Wrong Biomechanics on 3D Body
+                </div>
+
+                <h3 id="mistakeTitle">Feeling It in Front Delts Instead of Chest</h3>
+
+                <div class="diagnosis-block wrong-block">
+                  <div class="diag-label">What You Are Doing Wrong</div>
+                  <p id="mistakeWhatWrong"></p>
+                </div>
+
+                <div class="diagnosis-block physio-block">
+                  <div class="diag-label">Biomechanical Why</div>
+                  <p id="mistakeWhy"></p>
+                </div>
+
+                <div class="diagnosis-block fix-block">
+                  <div class="diag-label">How to Fix It Step-by-Step</div>
+                  <ul id="mistakeFixList" class="fix-checklist"></ul>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
